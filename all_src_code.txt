@@ -1,0 +1,270 @@
+START OF FILE: __init__.py
+
+END OF FILE: __init__.py
+
+START OF FILE: CompactSpot.py
+class CompactSpot(Spot): 
+
+    def __init__(self, spot_number: int):
+        self.spot_number = spot_number
+        self.vehicle = None
+        self.isAvailable = True
+
+    def assign_vehicle(self, vehicle: Vehicle): 
+        if not vehicle.isinstance(CompactVehicle):
+            raise Exception("Vehicle type not compatible with Compact Spot")
+        self.vehicle = vehicle
+
+    def remove_vehicle(self): 
+        self.vehicle = None
+        self.isAvailable = True
+END OF FILE: CompactSpot.py
+
+START OF FILE: CompactVehicle.py
+class CompactVehicle(Vehicle): 
+    pricePerHour = 20
+END OF FILE: CompactVehicle.py
+
+START OF FILE: EntryGate.py
+from Gate import Gate
+from Vehicle import Vehicle
+from Ticket import Ticket
+
+class EntryGate(Gate): 
+    def generate_ticket(self, vehicle: Vehicle):
+        self.currentVehicles.add(vehicle)
+        return Ticket(vehicle)
+
+
+    
+END OF FILE: EntryGate.py
+
+START OF FILE: ExitGate.py
+from Gate import Gate
+from Vehicle import Vehicle
+from Ticket import Ticket
+
+class ExitGate(Gate): 
+
+    def is_ticket_valid(self, vehicle: Vehicle, ticket : Ticket) -> bool: 
+        return ticket.vehicle == vehicle and not ticket.isPaid
+
+    def get_price(self, vehicle: Vehicle, ticket: Ticket) -> int: 
+        if not self.is_ticket_valid(vehicle, ticket):
+            raise Exception("Invalid ticket")
+        return ticket.get_price()
+
+    def pay(ticket: Ticket):
+        ticket.pay()
+        self.exit(vehicle)
+
+    def exit(self, ticket: Ticket): 
+        self.currentVehicles.remove(ticket.vehicle)
+        # TODO: free the spot 
+
+
+
+
+END OF FILE: ExitGate.py
+
+START OF FILE: Gate.py
+class Gate(ABC): 
+    currentVehicles=set()
+END OF FILE: Gate.py
+
+START OF FILE: LargeSpot.py
+class LargeSpot(Spot): 
+
+    def __init__(self, spot_number: int):
+        self.spot_number = spot_number
+        self.vehicle = None
+        self.isAvailable = True
+
+    def assign_vehicle(self, vehicle: Vehicle): 
+        if not vehicle.isinstance(LargeVehicle):
+            raise Exception("Vehicle type not compatible with Large Spot")
+        self.vehicle = vehicle
+        self.isAvailable = False
+
+    def remove_vehicle(self): 
+        self.vehicle = None
+        self.isAvailable = True
+
+        
+
+
+
+    pass
+    
+    
+END OF FILE: LargeSpot.py
+
+START OF FILE: LargeVehicle.py
+class LargeVehicle(Vehicle): 
+    pricePerHour = 30
+    
+END OF FILE: LargeVehicle.py
+
+START OF FILE: ParkingLot.py
+class ParkingLot:
+    
+    def __init__(self,
+        availableLargeSpots: set[int], 
+        availableCompactSpots: set[int], 
+        availableTwoWheelerSpots: set[int], 
+        entryGates : set[int], 
+        exitGates : set[int]
+    ): 
+        if not entryGates:
+            raise ValueError("At least one entry gate must be provided.")
+        if not exitGates:
+            raise ValueError("At least one exit gate must be provided.")
+
+        self.availableLargeSpots = availableLargeSpots
+        self.availableCompactSpots = availableCompactSpots
+        self.availableTwoWheelerSpots = availableTwoWheelerSpots
+        self.entryGates = entryGates
+        self.exitGates = exitGates
+ 
+
+
+    
+
+    
+
+
+    
+        
+
+
+END OF FILE: ParkingLot.py
+
+START OF FILE: Spot.py
+class Spot(ABC):
+    pass
+END OF FILE: Spot.py
+
+START OF FILE: SpotFactory.py
+class SpotFactory:
+    
+    availableCompactSpots : deque([1,2,3])
+    availableLargeSpots : deque([4,5,6])
+    availableTwoWheelerSpots : deque([7,8,9])
+
+    
+    def __init__(): 
+        pass
+        
+        
+
+    def create_spot(self, vehicle: Vehicle): 
+        if vehicle.isinstance(LargeVehicle):
+            if not availableLargeSpots:
+                raise Exception("No large spots available")
+            spot_number = availableLargeSpots.popleft()
+            availableLargeSpots.remove(spot_number)
+            return LargeSpot(spot_number).assign_vehicle(vehicle)
+        elif vehicle.isinstance(CompactVehicle):
+            if not availableCompactSpots:
+                raise Exception("No compact spots available")
+            spot_number = availableCompactSpots.popleft()
+            availableCompactSpots.remove(spot_number)
+            return CompactSpot(spot_number).assign_vehicle(vehicle)
+        else: 
+            if not availableTwoWheelerSpots:
+                raise Exception("No two-wheeler spots available")
+            spot_number = availableTwoWheelerSpots.popleft()
+            availableTwoWheelerSpots.remove(spot_number)
+            return TwoWheelerSpot(spot_number).assign_vehicle(vehicle)
+
+
+        
+END OF FILE: SpotFactory.py
+
+START OF FILE: Ticket.py
+from Vehicle import Vehicle
+from SpotFactory import SpotFactory
+
+class Ticket: 
+    def __init__(self, vehicle: Vehicle, entryTime : str):
+        self.vehicle = vehicle
+        self.spot = self.find_spot(vehicle)
+        self.entryTime = entryTime
+        self.exitTime = None
+        self.price = 0
+        self.isPaid = False
+
+    def find_spot(self, vehicle: Vehicle): 
+        return SpotFactory().create_spot(vehicle)
+
+
+    def get_price(self, exitTime: str) -> int: 
+        # Calculate price based on vehicle type and duration
+        self.exitTime = exitTime
+        duration_hours = self.calculate_duration(self.entryTime, self.exitTime)
+        if isinstance(self.vehicle, LargeVehicle):
+            self.price = duration_hours * LargeVehicle.pricePerHour
+        elif isinstance(self.vehicle, CompactVehicle):
+            self.price = duration_hours * CompactVehicle.pricePerHour
+        elif isinstance(self.vehicle, TwoWheelerVehicle):
+            self.price = duration_hours * TwoWheelerVehicle.pricePerHour
+        return self.price
+    
+    def pay(self):
+        # Process payment logic here
+        # PAYMENT.PAY(self.price)
+        self.isPaid = True
+        self.close()
+        
+    def close(self): 
+        self.spot.remove_vehicle()
+    
+    def calculate_duration(self, entryTime: str, exitTime: str) -> int:
+        pass
+        
+END OF FILE: Ticket.py
+
+START OF FILE: TwoWheelerSpot.py
+class TwoWheelerSpot(ABC): 
+    def __init__(self, spot_number: int):
+        self.spot_number = spot_number
+        self.vehicle = None
+        self.isAvailable = True
+
+    def assign_vehicle(self, vehicle: Vehicle): 
+        if not vehicle.isinstance(TwoWheelerVehicle):
+            raise Exception("Vehicle type not compatible with Two-Wheeler Spot")
+        self.vehicle = vehicle
+
+    
+    def remove_vehicle(self): 
+        self.vehicle = None
+        self.isAvailable = True
+
+    
+END OF FILE: TwoWheelerSpot.py
+
+START OF FILE: TwoWheelerVehicle.py
+class TwoWheelerVehicle: 
+    pricePerHour = 10  
+    
+    def __init__(self):
+        self.ticket = None
+    
+    def assign_ticket(self, ticket: Ticket): 
+        if self.ticket is None:
+            self.ticket = ticket
+        else: 
+            raise Exception("Ticket already assigned to this vehicle")
+
+END OF FILE: TwoWheelerVehicle.py
+
+START OF FILE: Vehicle.py
+class Vehicle(ABC): 
+    
+    @abstractmethod
+    def assign_ticket(self, ticket: Ticket):
+        pass
+
+END OF FILE: Vehicle.py
+

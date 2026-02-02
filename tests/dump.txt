@@ -1,0 +1,699 @@
+--------------------------------------------------
+File: main.py
+--------------------------------------------------
+import logging
+import time
+from src.enums.SpotType import SpotType
+from src.services.ParkingLot import ParkingLot
+from src.services.EntryGate import EntryGate
+from src.services.ExitGate import ExitGate
+from src.strategies.WeekdayPricingStrategy import WeekdayPricingStrategy
+from src.strategies.PaymentProcessor import PaymentProcessor
+from src.models.Vehicle import Vehicle
+from src.enums.VehicleType import VehicleType
+from src.models.Spot import Spot
+from src.models.CompactSpot import CompactSpot
+from src.models.LargeSpot import LargeSpot
+from src.models.TwoWheelerSpot import TwoWheelerSpot
+from src.models.CompactVehicle import CompactVehicle
+from src.models.LargeVehicle import LargeVehicle
+from src.models.TwoWheelerVehicle import TwoWheelerVehicle
+
+# 1. Basic configuration
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+
+def main() -> None:
+    print("Starting Parking Lot Simulation...")
+    
+    # Setup Logic
+    config = {
+        SpotType.COMPACT: [1, 2],
+        SpotType.LARGE: [3],
+        SpotType.TWO_WHEELER: [4]
+    }
+    
+    parking_lot = ParkingLot(config)
+    
+    pricing_strategy = WeekdayPricingStrategy() # Assuming a default strategy or mock
+    payment_processor = PaymentProcessor() # Assuming a default processor or mock
+    
+    entry_gate = EntryGate(parking_lot, gate_id=1)
+    exit_gate = ExitGate(parking_lot, gate_id=2, pricing_strategy=pricing_strategy, payment_processor=payment_processor)
+    
+    # Simulation
+    vehicle = CompactVehicle("KA-01-AB-1234")
+    
+    # 1. Park Vehicle
+    print("\n--- Parking Vehicle ---")
+    ticket = entry_gate.park_vehicle(vehicle)
+    
+    if ticket:
+        print(f"Vehicle parked successfully. Ticket ID: {ticket.id}")
+        
+        # Simulate time passing
+        time.sleep(1)
+        
+        # 2. Exit Vehicle
+        print("\n--- Exiting Vehicle ---")
+        exit_success = exit_gate.exit_vehicle(vehicle)
+        if exit_success:
+            print("Vehicle exited successfully.")
+        else:
+            print("Vehicle failed to exit.")
+            
+    else:
+        print("Failed to park vehicle.")
+
+if __name__ == "__main__":
+    main()
+
+
+--------------------------------------------------
+File: src/__init__.py
+--------------------------------------------------
+# Core entities
+from src.models.Vehicle import Vehicle
+from src.enums.VehicleType import VehicleType
+from src.models.Ticket import Ticket
+from src.services.ParkingLot import ParkingLot
+
+# Spots
+from src.models.Spot import Spot
+from src.enums.SpotType import SpotType
+from src.models.CompactSpot import CompactSpot
+from src.models.LargeSpot import LargeSpot
+from src.models.TwoWheelerSpot import TwoWheelerSpot
+
+# Vehicle types
+from src.models.CompactVehicle import CompactVehicle
+from src.models.LargeVehicle import LargeVehicle
+from src.models.TwoWheelerVehicle import TwoWheelerVehicle
+
+# Gates
+from src.services.Gate import Gate
+from src.enums.GateType import GateType
+from src.services.EntryGate import EntryGate
+from src.services.ExitGate import ExitGate
+
+# Payment
+from src.strategies.PaymentProcessor import PaymentProcessor
+from src.strategies.PricingStrategy import PricingStrategy
+from src.utils.ContextualLogging import ContextualLogging
+
+__all__ = [
+    'Vehicle', 'VehicleType', 'Ticket', 'ParkingLot',
+    'Spot', 'SpotType', 'CompactSpot', 'LargeSpot', 'TwoWheelerSpot',
+    'CompactVehicle', 'LargeVehicle', 'TwoWheelerVehicle',
+    'Gate', 'GateType', 'EntryGate', 'ExitGate',
+    'PaymentProcessor', 'PricingStrategy'
+]
+
+--------------------------------------------------
+File: src/enums/GateType.py
+--------------------------------------------------
+from enum import Enum
+
+
+class GateType(Enum): 
+    ENTRY = "ENTRY"
+    EXIT = "EXIT"
+
+--------------------------------------------------
+File: src/enums/SpotType.py
+--------------------------------------------------
+from enum import Enum
+
+
+class SpotType(Enum): 
+    LARGE = "LARGE"
+    COMPACT = "COMPACT"
+    TWO_WHEELER = "TWO_WHEELER"
+
+--------------------------------------------------
+File: src/enums/VehicleType.py
+--------------------------------------------------
+from enum import Enum
+
+
+class VehicleType(Enum): 
+    LARGE = "LARGE"
+    COMPACT = "COMPACT"
+    TWO_WHEELER = "TWO_WHEELER"
+
+--------------------------------------------------
+File: src/exceptions/__init__.py
+--------------------------------------------------
+from .ParkingFullException import ParkingFullException
+from .DuplicateEntryException import DuplicateEntryException
+from .ParkingException import ParkingException
+
+
+--------------------------------------------------
+File: src/exceptions/DuplicateEntryException.py
+--------------------------------------------------
+from .ParkingException  import ParkingException
+
+
+class DuplicateEntryException(ParkingException):
+    """Raised when attempting to add a duplicate entry."""
+    def __init__(self, message="Duplicate entry found."):
+        super().__init__(message)
+
+--------------------------------------------------
+File: src/exceptions/ParkingException.py
+--------------------------------------------------
+class ParkingException(Exception):
+    """
+    Docstring for ParkingException. base Class is good to catch All Parkign Related Errors.
+    """
+
+    pass
+
+--------------------------------------------------
+File: src/exceptions/ParkingFullException.py
+--------------------------------------------------
+from .ParkingException import ParkingException
+
+class ParkingFullException(ParkingException):
+    
+    """Raised when there are no spots available for a specific vehicle type."""
+    def __init__(self, message="Parking is full for the requested vehicle type."):
+        super().__init__(message)
+
+--------------------------------------------------
+File: src/factories/SpotFactory.py
+--------------------------------------------------
+from src.models.SpotRegistry import spot_registry
+from src.enums.SpotType import SpotType
+from src.models.Spot import Spot
+from src.models.CompactSpot import CompactSpot
+from src.models.LargeSpot import LargeSpot
+from src.models.TwoWheelerSpot import TwoWheelerSpot
+
+
+class SpotFactory:
+    @staticmethod
+    def create_spot(spot_type: SpotType, spot_number: int) -> Spot:
+        return spot_registry[spot_type](spot_number)
+
+    @staticmethod
+    def create_spots(spot_type: SpotType, ids: list[int]) -> list[Spot]:
+        return [SpotFactory.create_spot(spot_type, i) for i in ids]
+
+    
+
+--------------------------------------------------
+File: src/models/CompactSpot.py
+--------------------------------------------------
+from src.models.Spot import Spot
+from src.enums.SpotType import SpotType
+from src.models.Vehicle import Vehicle
+from src.enums.VehicleType import VehicleType
+
+
+class CompactSpot(Spot): 
+
+    spot_type = SpotType.COMPACT
+
+    def __init__(self, spot_number: int):
+        super().__init__(spot_number)
+
+    def assign_vehicle(self, vehicle: Vehicle): 
+        if not vehicle.type == VehicleType.COMPACT:
+            raise Exception("Vehicle type not compatible with Compact Spot")
+        self.vehicle = vehicle
+        self.is_available = False
+
+
+--------------------------------------------------
+File: src/models/CompactVehicle.py
+--------------------------------------------------
+from src.models.Vehicle import Vehicle
+from src.enums.VehicleType import VehicleType
+
+
+class CompactVehicle(Vehicle): 
+    price_per_hour = 20
+
+    def __init__(self, plate_number: str):
+        super().__init__(plate_number, VehicleType.COMPACT)
+
+--------------------------------------------------
+File: src/models/LargeSpot.py
+--------------------------------------------------
+from src.models.Spot import Spot
+from src.enums.VehicleType import VehicleType
+from src.models.Vehicle import Vehicle
+from src.enums.SpotType import SpotType
+
+class LargeSpot(Spot): 
+
+    spot_type = SpotType.LARGE
+
+    def __init__(self, spot_number: int):
+        super().__init__(spot_number)
+
+    def assign_vehicle(self, vehicle: Vehicle): 
+        if vehicle.type != VehicleType.LARGE:
+            raise Exception("Vehicle type not compatible with Large Spot")
+        self.vehicle = vehicle
+        self.is_available = False
+    
+    
+
+--------------------------------------------------
+File: src/models/LargeVehicle.py
+--------------------------------------------------
+from src.models.Vehicle import Vehicle
+from src.enums.VehicleType import VehicleType
+
+
+class LargeVehicle(Vehicle): 
+
+    def __init__(self, plate_number: str):
+        super().__init__(plate_number, VehicleType.LARGE)
+
+--------------------------------------------------
+File: src/models/Spot.py
+--------------------------------------------------
+from abc import ABC, abstractmethod
+from src.models.Vehicle import Vehicle
+from src.enums.SpotType import SpotType
+from typing import ClassVar
+
+class Spot(ABC):
+    spot_registry = {}
+    spot_type: ClassVar[SpotType]
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if hasattr(cls, 'spot_type'):
+            Spot.spot_registry[cls.spot_type] = cls
+
+    
+    def __init__(self, spot_id: int):
+        self.id = spot_id
+        self.vehicle = None
+        self.is_available = True
+
+    @abstractmethod
+    def assign_vehicle(self, vehicle : Vehicle):
+        pass
+
+    def remove_vehicle(self):
+        self.vehicle = None
+        self.is_available = True
+
+
+--------------------------------------------------
+File: src/models/Ticket.py
+--------------------------------------------------
+from src.models.Vehicle import Vehicle
+from src.models.Spot import Spot
+from datetime import datetime
+
+import uuid
+
+class Ticket: 
+    def __init__(self, vehicle: Vehicle, spot: Spot):
+        self.id = str(uuid.uuid4())
+        self.vehicle = vehicle
+        self.spot = spot
+        self.entry_time = datetime.now()
+        self.exit_time: datetime | None = None  # Add type annotation
+        self._payable_amount = 0.0 # Renamed to snake_case, kept as internal for property
+        self.is_paid = False
+        self.status = True
+
+    @property
+    def payable_amount(self):
+        return self._payable_amount
+
+    @payable_amount.setter
+    def payable_amount(self, amount: float):
+        self._payable_amount = amount
+    
+    def mark_exit(self, exit_time: datetime): 
+        self.exit_time = exit_time
+
+    
+    def close_ticket(self):
+        self.status = False
+
+        
+
+--------------------------------------------------
+File: src/models/TwoWheelerSpot.py
+--------------------------------------------------
+from src.models.Spot import Spot
+from src.enums.VehicleType import VehicleType
+from src.models.Vehicle import Vehicle
+from src.enums.SpotType import SpotType
+
+
+class TwoWheelerSpot(Spot): 
+    
+    spot_type = SpotType.TWO_WHEELER
+
+    def __init__(self, spot_number: int):
+        super().__init__(spot_number)
+
+
+    def assign_vehicle(self, vehicle: Vehicle): 
+        if vehicle.type != VehicleType.TWO_WHEELER:
+            raise Exception("Vehicle type not compatible with Two-Wheeler Spot")
+        self.vehicle = vehicle
+        self.is_available = False
+
+        
+
+--------------------------------------------------
+File: src/models/TwoWheelerVehicle.py
+--------------------------------------------------
+from src.models.Vehicle import Vehicle
+from src.enums.VehicleType import VehicleType
+
+
+
+class TwoWheelerVehicle(Vehicle): 
+    
+    def __init__(self, plate_number: str):
+        super().__init__(plate_number, VehicleType.TWO_WHEELER)
+
+        
+
+--------------------------------------------------
+File: src/models/Vehicle.py
+--------------------------------------------------
+from abc import ABC
+from src.enums.VehicleType import VehicleType
+
+
+class Vehicle(ABC): 
+
+    def __init__(self, plate_number: str, type: VehicleType):
+        self.plate_number = plate_number
+        self.type = type
+
+        
+
+
+--------------------------------------------------
+File: src/services/EntryGate.py
+--------------------------------------------------
+from src.utils.ContextualLogging import ContextualLogging
+from src.services.Gate import Gate
+from src.enums.GateType import GateType
+from src.services.ParkingLot import ParkingLot
+from src.models.Vehicle import Vehicle
+from src.models.Ticket import Ticket
+from src.exceptions import ParkingFullException
+import logging
+
+class EntryGate(Gate): 
+
+    base_logger = logging.getLogger(__name__)
+
+    def __init__(self, lot : ParkingLot, gate_id : int): 
+        super().__init__(lot, gate_id, GateType.ENTRY)
+        self.logger = ContextualLogging(self.base_logger, {"gate_id": gate_id})
+
+    def is_vehicle_allowed(self, vehicle: Vehicle) -> bool:
+        return self.lot.is_spot_available(vehicle)
+    
+    def park_vehicle(self, vehicle: Vehicle) -> Ticket | None:
+        self.logger.info(f"Vehicle {vehicle.plate_number} arrived at Entry Gate.")
+        try: 
+            ticket = self.lot.park_vehicle(vehicle) 
+            if ticket:
+                self.logger.info(f"Ticket issued: {ticket.id} for vehicle {vehicle.plate_number}")
+            return ticket
+        except ParkingFullException as e: 
+            self.logger.warning(f"Parking Full: {e}")
+            return None
+
+
+    
+
+--------------------------------------------------
+File: src/services/ExitGate.py
+--------------------------------------------------
+from src.services.Gate import Gate
+from src.models.Vehicle import Vehicle
+from src.models.Ticket import Ticket
+from src.enums.GateType import GateType
+from src.services.ParkingLot import ParkingLot
+from src.strategies.PaymentProcessor import PaymentProcessor
+from src.strategies.PricingStrategy import PricingStrategy
+from datetime import datetime
+from src.utils.ContextualLogging import ContextualLogging
+import logging
+
+class ExitGate(Gate): 
+
+    def __init__(self, lot: ParkingLot, gate_id: int, pricing_strategy: PricingStrategy, payment_processor: PaymentProcessor): 
+        super().__init__(lot, gate_id, GateType.EXIT)
+        self.pricing_strategy = pricing_strategy
+        self.payment_processor = payment_processor
+        self.logger = ContextualLogging(logging.getLogger(__name__), {"gate_id": gate_id})
+
+    def is_ticket_valid(self, vehicle: Vehicle, ticket : Ticket) -> bool: 
+        return ticket.vehicle == vehicle and not ticket.is_paid
+    
+    def exit_vehicle(self, vehicle: Vehicle) -> bool: 
+        ticket = self.lot.get_ticket_by_car(vehicle)
+        if not ticket:
+            self.logger.warning(f"No ticket found for vehicle {vehicle.plate_number}") 
+            return False
+        
+        ticket.mark_exit(datetime.now())
+        ticket.payable_amount = self.pricing_strategy.calculate_price(ticket)
+        self.logger.info(f"Vehicle {vehicle.plate_number} exiting. Amount due: {ticket.payable_amount}")
+
+        ticket.is_paid = self.payment_processor.process_payment(ticket, ticket.payable_amount, "sample_upi_id")
+        if ticket.is_paid:
+            self.lot.process_exit(ticket)
+            self.logger.info(f"Payment successful. Vehicle {vehicle.plate_number} exited.")
+            return True
+        
+        self.logger.error(f"Payment failed for vehicle {vehicle.plate_number}")
+        return False
+
+
+
+--------------------------------------------------
+File: src/services/Gate.py
+--------------------------------------------------
+from abc import ABC
+from src.enums.GateType import GateType
+from src.services.ParkingLot import ParkingLot
+
+
+class Gate(ABC): 
+
+    def __init__(self, lot : ParkingLot, gate_id : int, gate_type : GateType): 
+        self.lot = lot 
+        self.gate_id = gate_id
+        self.gate_type = gate_type
+
+--------------------------------------------------
+File: src/services/ParkingLot.py
+--------------------------------------------------
+import threading
+import logging
+from VehicleType import VehicleType
+from src.factories.SpotFactory import SpotFactory
+from src.models.Spot import Spot
+from src.models.Ticket import Ticket
+from src.models.Vehicle import Vehicle
+from src.exceptions.DuplicateEntryException import DuplicateEntryException
+from src.exceptions.ParkingFullException import ParkingFullException
+from src.exceptions.DuplicateEntryException import DuplicateEntryException
+from src.enums.SpotType import SpotType
+
+
+class ParkingLot:
+
+    logger = logging.getLogger(__name__)
+
+    VEHICLE_SPOT_MAPPING = {
+        VehicleType.TWO_WHEELER: SpotType.TWO_WHEELER,
+        VehicleType.COMPACT: SpotType.COMPACT,
+        VehicleType.LARGE: SpotType.LARGE # Example of flexibility
+    }
+    
+    def __init__(self,
+        config: dict[SpotType, list[int]]
+
+    ): 
+        self.active_tickets: dict[str, Ticket] = {}  # vehicle_id -> Ticket
+        self.available_spots = self.initialize_spots(config)
+        self.lock = threading.RLock()
+
+    def initialize_spots(self, config: dict[SpotType, list[int]]) -> dict[SpotType, set[Spot]]:
+        available_spots = {}
+        for spot_type, spot_ids in config.items():
+            available_spots[spot_type] = set(SpotFactory.create_spots(spot_type, spot_ids))
+            # available_spots[vehicle_type].update(SpotFactory.create_spots(vehicle_type, spot_ids))
+        return available_spots
+
+
+    def park_vehicle(self, vehicle: Vehicle) -> Ticket | None: 
+        with self.lock: 
+            if not self.is_spot_available(vehicle):
+                raise ParkingFullException()
+            if vehicle.plate_number in self.active_tickets: 
+                raise DuplicateEntryException()
+            spot = self.find_spot(vehicle)
+            ticket = Ticket(vehicle, spot)
+            self.add_ticket(ticket)
+            spot.assign_vehicle(vehicle)
+            self.logger.info(f"Allocated spot {spot.id} to vehicle {vehicle.plate_number}")
+            return ticket
+        
+    
+    def find_spot(self, vehicle: Vehicle) -> Spot: 
+        # Map VehicleType to SpotType
+        # Assuming 1:1 mapping for now based on name
+        spot_type = ParkingLot.VEHICLE_SPOT_MAPPING[vehicle.type]
+        spot = self.get_available_spot(self.available_spots[spot_type])
+        return spot
+
+    def get_available_spot(self, available_spots: set[Spot]) -> Spot:
+        if available_spots:
+            return available_spots.pop()
+        else: 
+            raise Exception("No available spots of the requested type.")
+        
+    def is_spot_available(self, vehicle: Vehicle) -> bool:
+        spot_type = SpotType[vehicle.type.name]
+        return len(self.available_spots[spot_type]) > 0
+        
+
+    def get_ticket_by_car(self, vehicle: Vehicle):
+        return self.active_tickets.get(vehicle.plate_number, None)
+    
+    def remove_ticket(self, vehicle: Vehicle):
+        if vehicle.plate_number in self.active_tickets:
+            del self.active_tickets[vehicle.plate_number]
+
+    def add_ticket(self, ticket: Ticket):
+        if ticket.vehicle.plate_number in self.active_tickets:
+            raise DuplicateEntryException()
+        self.active_tickets[ticket.vehicle.plate_number] = ticket
+
+
+
+    def process_exit(self, ticket: Ticket): 
+        with self.lock: 
+            ticket.spot.remove_vehicle()
+            # Use the spot's type to put it back in the correct pool
+            self.available_spots[ticket.spot.spot_type].add(ticket.spot)
+            self.remove_ticket(ticket.vehicle)
+            ticket.close_ticket()
+            self.logger.info(f"Freed spot {ticket.spot.id} from vehicle {ticket.vehicle.plate_number}")
+
+    
+        
+
+
+    
+ 
+
+
+    
+
+    
+
+
+    
+        
+
+
+
+--------------------------------------------------
+File: src/strategies/PaymentProcessor.py
+--------------------------------------------------
+class PaymentProcessor:
+    def __init__(self):
+        pass
+
+    def process_payment(self, ticket, amount: float, payment_method: str) -> bool:
+        # Simulate payment processing logic
+        print(f"Processing payment of {amount} via {payment_method} for ticket of vehicle {ticket.vehicle.plate_number}")
+        return True
+
+--------------------------------------------------
+File: src/strategies/PricingStrategy.py
+--------------------------------------------------
+from abc import ABC, abstractmethod
+
+
+class PricingStrategy(ABC):
+    @abstractmethod
+    def calculate_price(self, ticket) -> float:
+        pass
+
+--------------------------------------------------
+File: src/strategies/WeekdayPricingStrategy.py
+--------------------------------------------------
+from src.strategies.PricingStrategy import PricingStrategy
+from src.enums.VehicleType import VehicleType
+
+
+class WeekdayPricingStrategy(PricingStrategy):
+
+    def __init__(self):
+        self.rate_card = {
+            VehicleType.COMPACT: 20.0,
+            VehicleType.LARGE: 30.0,
+            VehicleType.TWO_WHEELER: 10.0
+        }
+
+    def calculate_price(self, ticket) -> float:
+        delta = ticket.exit_time - ticket.entry_time
+        hours = delta.total_seconds() / 3600
+        return hours * self.rate_card[ticket.vehicle.type]
+
+
+--------------------------------------------------
+File: src/strategies/WeekendPricingStrategy.py
+--------------------------------------------------
+from src.strategies.PricingStrategy import PricingStrategy
+from src.enums.VehicleType import VehicleType
+
+
+class WeekendPricingStrategy(PricingStrategy):
+
+    def __init__(self):
+        self.rate_card = {
+            VehicleType.COMPACT: 25.0,
+            VehicleType.LARGE: 35.0,
+            VehicleType.TWO_WHEELER: 15.0
+        }
+
+    def calculate_price(self, ticket) -> float:
+        delta = ticket.exit_time - ticket.entry_time
+        hours = delta.total_seconds() / 3600
+        return hours * self.rate_card[ticket.vehicle.type]
+
+
+--------------------------------------------------
+File: src/utils/ContextualLogging.py
+--------------------------------------------------
+import logging
+
+class ContextualLogging(logging.LoggerAdapter):
+    def process(self, msg, kwargs):
+        # Instead of relying on the Formatter to find 'gate_id',
+        # we bake the context into the string itself.
+        context_str = None
+        if self.extra:
+            context_str = ' '.join([f"[{k}:{v}]" for k, v in self.extra.items()])
+        return f"{context_str} {msg}", kwargs
+
+
+
